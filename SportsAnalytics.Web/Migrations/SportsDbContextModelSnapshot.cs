@@ -22,6 +22,34 @@ namespace SportsAnalytics.Web.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("SportsAnalytics.Web.Models.AppUser", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("NormalizedUserName")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("UserName")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedUserName")
+                        .IsUnique();
+
+                    b.ToTable("Users");
+                });
+
             modelBuilder.Entity("SportsAnalytics.Web.Models.BasketballPlayer", b =>
                 {
                     b.Property<int>("Id")
@@ -261,6 +289,34 @@ namespace SportsAnalytics.Web.Migrations
                     b.ToTable("NbaTeams");
                 });
 
+            modelBuilder.Entity("SportsAnalytics.Web.Models.SavedTeam", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<DateTimeOffset>("SavedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Slots")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "SavedAt");
+
+                    b.ToTable("SavedTeams");
+                });
+
             modelBuilder.Entity("SportsAnalytics.Web.Models.NbaPlayer", b =>
                 {
                     b.HasOne("SportsAnalytics.Web.Models.NbaTeam", "Team")
@@ -287,6 +343,15 @@ namespace SportsAnalytics.Web.Migrations
                     b.Navigation("Game");
 
                     b.Navigation("Player");
+                });
+
+            modelBuilder.Entity("SportsAnalytics.Web.Models.SavedTeam", b =>
+                {
+                    b.HasOne("SportsAnalytics.Web.Models.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SportsAnalytics.Web.Models.NbaTeam", b =>

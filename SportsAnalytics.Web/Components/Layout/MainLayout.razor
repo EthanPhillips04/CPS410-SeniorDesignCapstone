@@ -8,6 +8,11 @@
     <main>
         <div class="top-row px-4">
             <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+            @* End the authenticated session with a protected form submission. *@
+            <form method="post" action="account/sign-out">
+                <AntiforgeryToken />
+                <button class="btn btn-link" type="submit">Sign out</button>
+            </form>
         </div>
 
         <article class="content px-4">
