@@ -29,10 +29,38 @@ public class SportsDbContext : DbContext
     public DbSet<NbaPlayerGameStat> NbaPlayerGameStats
         => Set<NbaPlayerGameStat>();
 
+    // Application accounts and their saved lineups.
+    public DbSet<AppUser> Users => Set<AppUser>();
+
+    public DbSet<SavedTeam> SavedTeams => Set<SavedTeam>();
 
     protected override void OnModelCreating(
         ModelBuilder modelBuilder)
     {
+        // Enforce unique sign-in names and link saved lineups to their owners.
+        modelBuilder.Entity<AppUser>(user =>
+        {
+            user.Property(account => account.UserName).HasMaxLength(40);
+            user.Property(account => account.NormalizedUserName).HasMaxLength(40);
+            user.HasIndex(account => account.NormalizedUserName).IsUnique();
+        });
+
+        modelBuilder.Entity<SavedTeam>(team =>
+        {
+            team.Property(lineup => lineup.Name).HasMaxLength(80);
+            team.Property(lineup => lineup.Slots)
+                .HasConversion(
+                    slots => System.Text.Json.JsonSerializer.Serialize(slots, (System.Text.Json.JsonSerializerOptions?)null),
+                    json => System.Text.Json.JsonSerializer.Deserialize<SavedTeamSlot[]>(json, (System.Text.Json.JsonSerializerOptions?)null)!)
+                .HasColumnType("jsonb")
+                .Metadata.SetValueComparer(new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<SavedTeamSlot[]>(
+                    (left, right) => left == right || (left != null && right != null && left.SequenceEqual(right)),
+                    slots => slots.Aggregate(0, (hash, slot) => HashCode.Combine(hash, slot)),
+                    slots => slots.ToArray()));
+            team.HasOne<AppUser>().WithMany().HasForeignKey(lineup => lineup.UserId);
+            team.HasIndex(lineup => new { lineup.UserId, lineup.SavedAt });
+        });
+
         modelBuilder.Entity<BasketballPlayer>()
             .HasIndex(p => new
             {

@@ -1,0 +1,73 @@
+@* Displays the starting lineups owned by the signed-in account. *@
+@page "/my-teams"
+@using SportsAnalytics.Web.Models
+@using SportsAnalytics.Web.Services
+@inject UserTeamService UserTeams
+@inject ILogger<MyTeams> Logger
+
+<PageTitle>My Teams</PageTitle>
+
+<h1>My Teams</h1>
+<a class="btn btn-primary mb-3" href="team-builder">Build a team</a>
+
+@* Show load feedback or the saved lineup cards. *@
+@if (loading)
+{
+    <p role="status">Loading saved teams…</p>
+}
+else if (loadFailed)
+{
+    <p role="alert">Could not load saved teams. Please try again.</p>
+    <a class="btn btn-outline-primary" href="my-teams" data-enhance-nav="false">Retry</a>
+}
+else if (teams.Length == 0)
+{
+    <p>No saved teams yet.</p>
+}
+else
+{
+    <div class="row row-cols-1 row-cols-md-2 g-3">
+        @foreach (var team in teams)
+        {
+            <div class="col" @key="team.Id">
+                <section class="card h-100">
+                    <div class="card-body">
+                        <h2 class="h5 card-title">@team.Name</h2>
+                        <dl class="row mb-0">
+                            @foreach (var slot in team.Slots)
+                            {
+                                <dt class="col-3">@slot.Position</dt>
+                                <dd class="col-9">@(slot.PlayerName ?? "Open")</dd>
+                            }
+                        </dl>
+                    </div>
+                </section>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    // Track the saved lineups and the result of the storage read.
+    private SavedTeam[] teams = [];
+    private bool loading = true;
+    private bool loadFailed;
+
+    // Load the current account's saved teams during server rendering.
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            teams = await UserTeams.ListAsync();
+        }
+        catch (Exception ex) when (ex is System.Data.Common.DbException or UnauthorizedAccessException)
+        {
+            Logger.LogWarning(ex, "Could not load saved teams for the current account.");
+            loadFailed = true;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+}

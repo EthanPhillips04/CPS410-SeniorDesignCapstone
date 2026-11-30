@@ -1,18 +1,22 @@
+@* Builds a five-position NBA starting lineup from the active player directory. *@
 @page "/team-builder"
 @rendermode InteractiveServer
 
 @using Microsoft.EntityFrameworkCore
 @using SportsAnalytics.Web.Data
 @using SportsAnalytics.Web.Models
+@using SportsAnalytics.Web.Services
 
 @inject IDbContextFactory<SportsDbContext> DbFactory
 @inject ILogger<TeamBuilder> Logger
+@inject UserTeamService UserTeams
 
 <PageTitle>Team Builder</PageTitle>
 
 <h1>Team Builder</h1>
 
 <div class="row g-4">
+    @* Starting lineup slots and position controls *@
     <section class="col-lg-5" aria-labelledby="lineup-heading">
         <h2 id="lineup-heading" class="h4">Starting lineup (@lineup.Count/5)</h2>
         <ul class="list-group">
@@ -42,8 +46,23 @@
                 </li>
             }
         </ul>
+
+        @* Save a named snapshot of the current lineup. *@
+        <div class="mt-3">
+            <label for="team-builder-name" class="form-label">Team name</label>
+            <input id="team-builder-name" class="form-control mb-2" maxlength="80"
+                   @bind="teamName" @bind:event="oninput" />
+            <button type="button" class="btn btn-primary"
+                    disabled="@(saving || lineup.Count == 0 || string.IsNullOrWhiteSpace(teamName))"
+                    @onclick="SaveTeamAsync">
+                @(saving ? "Saving…" : "Save team")
+            </button>
+            <a class="btn btn-link" href="my-teams">My Teams</a>
+            <div class="mt-2" role="status">@saveMessage</div>
+        </div>
     </section>
 
+    @* Player directory, search filters, and assignment controls *@
     <section class="col-lg-7" aria-labelledby="players-heading">
         <h2 id="players-heading" class="h4">Players for @Positions.First(slot => slot.Code == selectedPosition).PositionName</h2>
         <div role="status" class="mb-2">@statusMessage</div>
@@ -113,6 +132,7 @@
 </div>
 
 @code {
+    // Lineup positions and page state
     private static readonly (string Code, string PositionName)[] Positions =
     [
         ("PG", "Point Guard"),
@@ -130,7 +150,11 @@
     private bool eligibleOnly = true;
     private bool loading = true;
     private bool loadFailed;
+    private string teamName = "";
+    private string saveMessage = "";
+    private bool saving;
 
+    // Load the active player directory on initialization and retry.
     protected override Task OnInitializedAsync() => LoadPlayersAsync();
 
     private async Task LoadPlayersAsync()
@@ -160,6 +184,7 @@
         }
     }
 
+    // Filter the directory by search terms and optional position eligibility.
     private IEnumerable<NbaPlayer> SearchPlayers()
     {
         var terms = search.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
@@ -173,6 +198,7 @@
 
     private static string PlayerName(NbaPlayer player) => $"{player.FirstName} {player.LastName}";
 
+    // Map roster position labels to lineup slots and check assignment eligibility.
     private static bool CanPlayPosition(NbaPlayer player, string slot)
     {
         var positions = player.Position.Split(
@@ -201,6 +227,7 @@
         return CanPlayPosition(player, selectedPosition) ? null : $"Ineligible for {selectedPosition}";
     }
 
+    // Handle position selection, assignment, and removal.
     private void SelectPosition(string slot)
     {
         selectedPosition = slot;
@@ -224,5 +251,33 @@
     {
         if (lineup.Remove(slot, out var player))
             statusMessage = $"{PlayerName(player)} removed from {slot}.";
+    }
+
+    // Store a snapshot so later changes to the lineup do not affect saved teams.
+    private async Task SaveTeamAsync()
+    {
+        var name = teamName.Trim();
+        if (saving || lineup.Count == 0 || name.Length is 0 or > 80)
+            return;
+
+        saving = true;
+        saveMessage = "";
+        var slots = Positions.Select(slot => new SavedTeamSlot(slot.Code,
+            lineup.TryGetValue(slot.Code, out var player) ? PlayerName(player) : null)).ToArray();
+
+        try
+        {
+            await UserTeams.SaveAsync(name, slots);
+            saveMessage = $"Saved {name}.";
+        }
+        catch (Exception ex) when (ex is DbUpdateException or System.Data.Common.DbException or UnauthorizedAccessException)
+        {
+            Logger.LogWarning(ex, "Could not save the team for the current account.");
+            saveMessage = "Could not save the team. Please try again.";
+        }
+        finally
+        {
+            saving = false;
+        }
     }
 }
