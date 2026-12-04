@@ -103,12 +103,14 @@
                     @foreach (var player in matches)
                     {
                         var reason = UnavailableReason(player);
+                        var hasRanking = playerPowerRankings.TryGetValue(player.Id, out var avgRanking);
                         <li @key="player.Id" class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2">
                             <div>
                                 <strong>@PlayerName(player)</strong>
                                 <div class="small text-body-secondary">
                                     @(player.Team?.Name ?? "Unknown team") ·
                                     @(string.IsNullOrWhiteSpace(player.Position) ? "Position unavailable" : player.Position)
+                                    Avg Power Ranking: <strong>@hasRanking && avgRanking != 0 ? avgRanking.ToString("0.0") : "N/A")</strong>
                                 </div>
                             </div>
                             @if (reason is null)
@@ -143,6 +145,7 @@
     ];
 
     private readonly Dictionary<string, NbaPlayer> lineup = new();
+    private Dictionary<int, double> playerPowerRankings = new();
     private List<NbaPlayer> players = new();
     private string selectedPosition = "PG";
     private string search = "";
@@ -172,6 +175,16 @@
                 .OrderBy(player => player.LastName)
                 .ThenBy(player => player.FirstName)
                 .ToListAsync();
+
+                var allStats = await db.NbaPlayerGameStats
+                .AsNoTracking()
+                .ToListAsync();
+
+                playerPowerRankings = allStats
+                .Where(s => s.PowerRanking.HasValue)
+                .GroupBy(s => s.NbaPlayerId)
+                .ToDictionary
+                (g => g.Key, g => Math.Round(g.Average(s => s.PowerRanking!.Value), 1));
         }
         catch (Exception ex)
         {
